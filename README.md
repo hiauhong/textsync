@@ -1,5 +1,7 @@
 # TextSync
 
+[![Vibe coded](https://img.shields.io/badge/vibe-coded-%23ff69b4?style=flat-square)](https://en.wikipedia.org/wiki/Vibe_coding)
+
 用手机输入法说话或打字，把确认后的文字送到同一局域网内电脑的光标位置。iPhone 和 Android 手机均可搭配 Mac 或 Windows 电脑。
 
 ## 怎么用
