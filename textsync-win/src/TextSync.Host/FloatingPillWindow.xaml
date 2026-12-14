@@ -1,0 +1,55 @@
+<Window x:Class="TextSync.Host.FloatingPillWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Overlay"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        SizeToContent="Height"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal"
+        UseLayoutRounding="True">
+
+    <!-- 左右各留 48 DIP：胶囊最宽也只到「屏幕宽 − 两侧边距」，文字再长才换行。
+         上下留 32 / 90：窗口高度由内容决定（SizeToContent="Height"），32 给胶囊阴影
+         留出上边余量，90 是胶囊离屏幕底边的距离。
+         窗口的像素位置由代码里的 PinToBottom 用 SetWindowPos 钉死（不靠 WPF 的
+         Left/Top，DIP 与 Screen.Bounds 的像素混算在非 100% 缩放下会把窗口送出屏幕）。 -->
+    <Grid VerticalAlignment="Bottom" Margin="48,32,48,90">
+        <!-- 阴影层与内容层分开：DropShadowEffect 若包住文字会让文字发虚。
+             注意阴影层必须跟内容层一起显隐 —— 它自带深色底，忘了隐藏就是屏幕底部一条黑带。
+             默认 Collapsed 而不是 Hidden：Hidden 仍占布局，会让空窗口白占一块高度。 -->
+        <Grid HorizontalAlignment="Center">
+            <Border x:Name="PillShadow"
+                    CornerRadius="28" Background="#F21C1C1C"
+                    Visibility="Collapsed">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.45" Color="#000000"/>
+                </Border.Effect>
+            </Border>
+
+            <Border x:Name="PillBorder"
+                    CornerRadius="28"
+                    Background="#F21C1C1C"
+                    BorderBrush="#33FFFFFF"
+                    BorderThickness="1"
+                    Padding="28,16"
+                    Visibility="Collapsed">
+                <!-- 只有文字，不加装饰图标。
+                     不设 MaxWidth：短句胶囊就窄，长句铺到两侧边距为止，超过才换行。
+                     行高钉成 32；**行数不设上限**（原来 MaxHeight=96 + CharacterEllipsis
+                     会让第 4 行起变成省略号）—— 临时上屏要全量显示，文字越多窗口越高，
+                     由下方 SizeToContent="Height" + 代码里的贴底定位一起保证不裁切。 -->
+                <TextBlock x:Name="OverlayText"
+                           Text="预览文本..."
+                           Foreground="White"
+                           FontSize="24"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           LineHeight="32"
+                           LineStackingStrategy="BlockLineHeight"/>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

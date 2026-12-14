@@ -1,0 +1,439 @@
+<Window x:Class="TextSync.Host.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TextSync Server" Height="720" Width="440"
+        WindowStyle="SingleBorderWindow" ResizeMode="CanMinimize"
+        Background="#F3F3F3"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal"
+        UseLayoutRounding="True">
+
+    <!-- Fluent 2 设计令牌（浅色） -->
+    <Window.Resources>
+        <SolidColorBrush x:Key="WindowShellBrush" Color="#F3F3F3"/>
+        <SolidColorBrush x:Key="WindowBorderBrush" Color="#E0E0E0"/>
+        <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="CardHoverBrush" Color="#F5F5F5"/>
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#E5E5E5"/>
+        <SolidColorBrush x:Key="DividerBrush" Color="#EBEBEB"/>
+        <SolidColorBrush x:Key="SubtleFillBrush" Color="#F9F9F9"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1A1A1A"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5D5D5D"/>
+        <SolidColorBrush x:Key="TextTertiaryBrush" Color="#8A8A8A"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#005FB8"/>
+        <SolidColorBrush x:Key="SuccessBrush" Color="#0F7B0F"/>
+        <SolidColorBrush x:Key="IdleBrush" Color="#8A8A8A"/>
+
+        <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+
+        <!-- 区块标题前的小图标。码点取自 Segoe Fluent Icons（Win11）/ Segoe MDL2 Assets（Win10），
+             对应 macOS 端同位置的 SF Symbol（waveform / clock.arrow.circlepath / ant.circle）。 -->
+        <Style x:Key="SectionIconStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+        </Style>
+
+        <Style x:Key="CardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+
+        <!-- 历史记录条目：指针悬停时换底色 + 描边，且不产生位移 -->
+        <Style x:Key="HistoryItemStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14,11"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource CardHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="FooterButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource CardHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 设置面板里的勾选框：默认 WPF 模板是老式方块，跟 Fluent 卡片放一起很出戏，
+             这里按 Fluent 2 画一个 18px 圆角方块 + 勾 -->
+        <Style x:Key="FluentCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="Box"
+                                    Width="18" Height="18"
+                                    CornerRadius="4"
+                                    Background="{StaticResource CardBrush}"
+                                    BorderBrush="{StaticResource TextTertiaryBrush}"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="Check"
+                                           Text="&#xE73E;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="11"
+                                           Foreground="White"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <!-- 顺序有讲究：后面匹配上的触发器覆盖前面的，
+                                 所以「已勾选」要放在「悬停」之后，否则勾上以后一悬停就掉了色 -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource CardHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- 原生标题栏（WindowStyle=SingleBorderWindow）：内容直接铺满客户区，
+         不再画外圈 12px 的圆角浮层/阴影 —— 那是给无边框窗口用的，跟原生 chrome 叠在一起是双框。 -->
+    <Border Background="{StaticResource WindowShellBrush}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 1. Header -->
+                <Border Grid.Row="0" Background="{StaticResource CardBrush}" CornerRadius="0" Padding="20,16">
+                    <Grid>
+                        <!-- 标题交给原生标题栏，客户区不再重复一遍「TextSync Server」（Windows 规范） -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="8" Height="8" VerticalAlignment="Center">
+                                <!-- 等待连接时的波纹：说明「在监听、没卡死」。连上后由代码收起 -->
+                                <Ellipse x:Name="StatusPulse"
+                                         Stroke="{StaticResource IdleBrush}" StrokeThickness="1"
+                                         RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
+                                    <Ellipse.RenderTransform>
+                                        <ScaleTransform/>
+                                    </Ellipse.RenderTransform>
+                                    <Ellipse.Triggers>
+                                        <EventTrigger RoutedEvent="Loaded">
+                                            <BeginStoryboard>
+                                                <Storyboard RepeatBehavior="Forever">
+                                                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX"
+                                                                     From="1" To="2.2" Duration="0:0:1.6"/>
+                                                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY"
+                                                                     From="1" To="2.2" Duration="0:0:1.6"/>
+                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                     From="0.8" To="0" Duration="0:0:1.6"/>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </EventTrigger>
+                                    </Ellipse.Triggers>
+                                </Ellipse>
+                                <Ellipse x:Name="StatusDot" Fill="{StaticResource IdleBrush}"/>
+                            </Grid>
+                            <TextBlock x:Name="StatusText" Text="等待手机连接…"
+                                       Margin="8,0,0,0"
+                                       MaxWidth="300"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- 监听地址 + 设置入口。窗口的最小化/关闭用系统原生标题栏，
+                             这里不再放自绘的窗口按钮，右侧恢复成单行，不会把内容挤下去。 -->
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center">
+                            <Border x:Name="IpPill"
+                                    Background="{StaticResource SubtleFillBrush}"
+                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="10,4"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed">
+                                <TextBlock x:Name="IpText"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           ToolTip="手机端手动连接时填这个地址"/>
+                            </Border>
+
+                            <Button x:Name="SettingsButton"
+                                    Content="设置"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource FooterButtonStyle}"
+                                    Click="Settings_Click"/>
+                        </StackPanel>
+
+                        <Popup x:Name="SettingsPopup"
+                               PlacementTarget="{Binding ElementName=SettingsButton}"
+                               Placement="Bottom"
+                               HorizontalOffset="-176"
+                               StaysOpen="False"
+                               AllowsTransparency="True">
+                            <!-- 这里不加 DropShadowEffect：它会把子元素（含文字）一起栅格化导致发虚 -->
+                            <Border Background="{StaticResource CardBrush}"
+                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="16">
+                                <StackPanel Width="240">
+                                    <TextBlock Text="设置" FontWeight="SemiBold" FontSize="14"
+                                               Foreground="{StaticResource TextPrimaryBrush}"/>
+
+                                    <TextBlock Text="服务端口" Margin="0,12,0,6" FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"/>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="PortBox" Width="88" FontSize="13"
+                                                 Padding="6,4" VerticalContentAlignment="Center"/>
+                                        <Button Content="应用" Margin="8,0,0,0"
+                                                Style="{StaticResource PrimaryButtonStyle}"
+                                                Click="ApplyPort_Click"/>
+                                    </StackPanel>
+
+                                    <TextBlock Margin="0,10,0,0" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextTertiaryBrush}"
+                                               Text="允许 1024–65535。改完会重启监听，手机端通过 mDNS 自动跟着新端口走；手动连接时才需要自己填这个端口。"/>
+
+                                    <TextBlock x:Name="PortError" Margin="0,8,0,0" FontSize="11"
+                                               TextWrapping="Wrap" Foreground="#C42B1C"/>
+
+                                    <Border Height="1" Margin="0,14,0,0"
+                                            Background="{StaticResource DividerBrush}"/>
+
+                                    <CheckBox x:Name="StartupToggle"
+                                              Content="开机自动启动"
+                                              Margin="0,12,0,0"
+                                              Style="{StaticResource FluentCheckBoxStyle}"
+                                              Click="StartupToggle_Click"/>
+
+                                    <TextBlock Margin="0,6,0,0" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextTertiaryBrush}"
+                                               Text="登录后自动在后台启动服务。"/>
+
+                                    <TextBlock x:Name="StartupError" Margin="0,8,0,0" FontSize="11"
+                                               TextWrapping="Wrap" Foreground="#C42B1C"/>
+
+                                    <Border Height="1" Margin="0,14,0,0"
+                                            Background="{StaticResource DividerBrush}"/>
+
+                                    <CheckBox x:Name="DiagnosticsToggle"
+                                              Content="诊断与日志"
+                                              Margin="0,12,0,0"
+                                              Style="{StaticResource FluentCheckBoxStyle}"
+                                              Click="DiagnosticsToggle_Click"/>
+
+                                    <TextBlock Margin="0,6,0,0" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextTertiaryBrush}"
+                                               Text="调试用：在主界面下方直接显示日志，平时不用打开。"/>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </Border>
+                <Border Grid.Row="0" VerticalAlignment="Bottom" Height="1" Background="{StaticResource DividerBrush}"/>
+
+                <!-- 2. 预览 + 历史（整页滚动） -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="20,18">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="&#xE9E9;" Style="{StaticResource SectionIconStyle}"/>
+                            <TextBlock Text="当前输入预览" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+                        </StackPanel>
+                        <Border x:Name="PreviewCard" Style="{StaticResource CardStyle}" Padding="16" MinHeight="104">
+                            <TextBlock x:Name="PreviewText"
+                                       Text="等待语音输入…"
+                                       FontSize="20"
+                                       LineHeight="28"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextTertiaryBrush}"/>
+                        </Border>
+
+                        <!-- 历史记录（文案与 Mac 对齐） -->
+                        <Grid Margin="0,24,0,8">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE81C;" Style="{StaticResource SectionIconStyle}"/>
+                                <TextBlock Text="历史记录" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+                            </StackPanel>
+                            <TextBlock Text="点击复制"
+                                       HorizontalAlignment="Right"
+                                       FontSize="11"
+                                       Foreground="{StaticResource TextTertiaryBrush}"/>
+                        </Grid>
+                        <ItemsControl x:Name="HistoryList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource HistoryItemStyle}"
+                                            MouseDown="HistoryItem_MouseDown"
+                                            ToolTip="点击复制到剪贴板">
+                                        <DockPanel>
+                                            <!-- 复制图标；复制成功后代码把它换成绿色的勾，1.4 秒后换回 -->
+                                            <TextBlock DockPanel.Dock="Left"
+                                                       Text="&#xE8C8;"
+                                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="13"
+                                                       Margin="0,3,10,0"
+                                                       VerticalAlignment="Top"
+                                                       Foreground="{StaticResource AccentBrush}"/>
+                                            <TextBlock Text="{Binding}"
+                                                       FontSize="14"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"/>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 空状态（Mac 有，这里也要有） -->
+                        <Border x:Name="EmptyHistoryHint"
+                                Style="{StaticResource CardStyle}"
+                                Padding="16,28"
+                                Visibility="Collapsed">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE8BD;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="22"
+                                       Margin="0,0,0,8"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{StaticResource TextTertiaryBrush}"/>
+                            <TextBlock Text="还没有同步记录"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBlock Text="手机端同步过来的内容会出现在这里"
+                                       FontSize="12"
+                                       Margin="0,4,0,0"
+                                       HorizontalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextTertiaryBrush}"/>
+                        </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 3. 诊断与日志：由设置里的开关控制；打开就直接展开，没有收起这一步（跟 Mac 一致） -->
+                <Border x:Name="DiagnosticsSection" Grid.Row="2" Background="{StaticResource SubtleFillBrush}" Padding="20,16"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE9D9;" Style="{StaticResource SectionIconStyle}"/>
+                            <TextBlock Text="诊断与日志" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+                        </StackPanel>
+
+                        <Border x:Name="DiagnosticsPanel"
+                                Style="{StaticResource CardStyle}"
+                                Padding="14"
+                                MinHeight="140"
+                                Margin="0,8,0,0">
+                            <TextBox x:Name="DiagnosticsLog"
+                                     Text="等待诊断信息…"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     FontSize="11"
+                                     Foreground="{StaticResource TextSecondaryBrush}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Padding="0"
+                                     IsReadOnly="True"
+                                     IsReadOnlyCaretVisible="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Disabled"
+                                     MinHeight="112"/>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Footer -->
+                <Border Grid.Row="3" Background="{StaticResource CardBrush}" CornerRadius="0" Padding="20,10">
+                    <!-- 原来左边还有一行「✓ 无需辅助功能权限」：Windows 没有这个权限概念，
+                         这句话既不提供信息也点不动。 -->
+                    <DockPanel>
+                        <Button Content="退出应用" Click="Quit_Click" DockPanel.Dock="Right"
+                                Style="{StaticResource FooterButtonStyle}"/>
+                    </DockPanel>
+                </Border>
+                <Border Grid.Row="3" VerticalAlignment="Top" Height="1" Background="{StaticResource DividerBrush}"/>
+            </Grid>
+    </Border>
+</Window>
