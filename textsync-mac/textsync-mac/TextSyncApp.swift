@@ -125,6 +125,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 菜单栏 app 走 Sparkle 标准流程：后台按 SUEnableAutomaticChecks 定时查，
+        // 查到后弹窗让用户确认安装。
+        UpdateService.shared.start()
         removeUnusedMenus()
 
         // 登录项拉起时不要显示主窗口，只留菜单栏图标。
@@ -1128,6 +1131,26 @@ struct MainInterfaceView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("更新")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text("每天在后台检查一次。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 0)
+
+                Button("检查更新…") {
+                    UpdateService.shared.checkForUpdates()
+                }
+                .controlSize(.small)
             }
         }
         .padding(16)

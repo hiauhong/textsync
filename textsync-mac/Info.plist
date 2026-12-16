@@ -26,5 +26,17 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>TextSync uses your local network to accept connections from your iPhone.</string>
+	<!-- Sparkle：更新源、校验更新包的 EdDSA 公钥、后台自动检查（沙盒 app 走 Installer XPC） -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/hiauhong/textsync/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>r5X2LU7FhPyR+TpQa77m3WNS5kzZY06JczBg1zR2hu8=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<!-- 不提供纯自动安装：没有自然的退出时机，更新一律让用户确认。 -->
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
 </dict>
 </plist>

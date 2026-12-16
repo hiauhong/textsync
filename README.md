@@ -39,3 +39,9 @@ cd textsync
 | Windows | 安装 .NET 8 SDK，运行 `dotnet build textsync-win/src/TextSync.Host/TextSync.Host.csproj -c Release`，在 Windows 上启动生成的程序 |
 
 iOS 输入策略测试可运行 `./textsync-ios/CommitPolicyTests/run.sh`。Android 在项目子目录运行 `./gradlew testDebugUnitTest assembleDebug`。另见 [Windows 局域网发现](textsync-win/README_WINDOWS_MDNS.md) 和 [MIT 许可](LICENSE)。
+
+## 自动更新
+
+macOS 版内置 [Sparkle](https://sparkle-project.org) 自动更新：每天在后台检查一次 GitHub Release，有新版时弹窗，确认后下载、校验 EdDSA 签名、替换并重启；配置和辅助功能授权都留在原处。状态栏右键菜单和主窗口的齿轮设置里都有「检查更新…」，可以立刻检查。首次装到带更新通道的版本需要手动下载一次，之后就能自动更新。
+
+首次构建 macOS 端时 Xcode 会下载 Sparkle（约 10 MB），需要联网。Sparkle 以 MIT 发布，许可见 [assets/Sparkle-LICENSE.txt](assets/Sparkle-LICENSE.txt)。

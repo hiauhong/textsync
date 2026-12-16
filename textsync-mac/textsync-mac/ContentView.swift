@@ -1116,6 +1116,11 @@ final class TextSyncServer: NSObject, ObservableObject {
         menu.addItem(permissionItem)
 
         menu.addItem(NSMenuItem.separator())
+        let checkUpdatesItem = NSMenuItem(title: "检查更新…", action: #selector(checkForUpdates), keyEquivalent: "")
+        checkUpdatesItem.target = self
+        menu.addItem(checkUpdatesItem)
+
+        menu.addItem(NSMenuItem.separator())
         let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -1173,6 +1178,11 @@ final class TextSyncServer: NSObject, ObservableObject {
 
     @objc private func promptAccessibilityPermission() {
         requestAccessibilityPermission()
+    }
+
+    @objc private func checkForUpdates() {
+        log("manual check for updates")
+        UpdateService.shared.checkForUpdates()
     }
 
     @objc private func quit() {
