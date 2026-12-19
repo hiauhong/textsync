@@ -198,6 +198,14 @@ final class TextSyncClient: NSObject, ObservableObject, NetServiceBrowserDelegat
     private var lastDraftText = ""
     /// 已经作为 `segment` 发给电脑的前缀。只注入、不清输入框；最终 commit 还会发整段。
     private var lastSegmentText = ""
+    /// 上一次 commit 的原文。iOS 听写被 commit 清空输入框后，系统会在下一次
+    /// 回调里把「整段听写」连已提交的前缀一起送回来（真机日志：commit 50 字后
+    /// 0.2 秒收到 51 字的输入）。前缀已经在电脑上了，不能再算新内容发一遍。
+    private var lastCommittedText = ""
+    /// 上一次 commit 的时刻，用来判断「带前缀的新输入」是不是听写的立即续写。
+    /// 用跟 CommitPolicy 同一个「误切」窗口：太迟才来的同前缀文本更像用户
+    /// 重新说了一遍同样的话，不能把它当前缀吞掉。
+    private var lastCommitUptime: TimeInterval = 0
     /// 提交时机策略：判断「这段文字还像不像在被回改」，不靠用户调秒数。
     /// 判据和调参都在 `CommitPolicy.swift`，那里有离线轨迹测试。
     ///
@@ -393,7 +401,8 @@ final class TextSyncClient: NSObject, ObservableObject, NetServiceBrowserDelegat
             lastDraftText = text
         }
 
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
             // 用户手动清空了输入框（不是 commit 那条路径）：下一段重新开始算前缀。
             lastSegmentText = ""
             commitPolicy.reset()
@@ -401,18 +410,69 @@ final class TextSyncClient: NSObject, ObservableObject, NetServiceBrowserDelegat
             return
         }
 
+        // 只有紧跟着 commit 回来的、跟已提交文本基本对得上的，才是在续写/回改
+        // 同一段听写。之外的情况（差太多，或已经过了「误切」窗口）都当全新输入，
+        // 不能把用户重新说的一遍同样的话吞掉。
+        if !lastCommittedText.isEmpty {
+            let withinContinuationWindow =
+                ProcessInfo.processInfo.systemUptime - lastCommitUptime <= CommitPolicy.continuationWindow
+            let sharedPrefix = trimmed.commonPrefix(with: lastCommittedText).count
+            let isContinuation = sharedPrefix > 0 && sharedPrefix * 2 >= lastCommittedText.count
+            if !withinContinuationWindow || !isContinuation {
+                lastCommittedText = ""
+            }
+        }
+        // 只同步续写出来的部分：听写续写时系统会把已提交的整段原样带回来。
+        let pending = uncommittedText(of: text)
+
+        // 系统送回来的是已提交文本本身，或者只是把末尾改短了（没有新内容）。
+        // 已经上屏的字撤不回来，但也不能再敲第二遍 —— 当作这段同步收尾。
+        if pending.isEmpty {
+            finishContinuationWithoutSending(fullText: trimmed)
+            return
+        }
+
         // 组字结束（marked text 下降沿）= 输入法认为这一段已经落定。
         // 这时只发 segment：电脑立刻补这一段，但手机不清输入框、不记历史；
         // 最终 commit 仍然由下面的 CommitPolicy 决定，负责收尾。
         if wasComposing && !hasMarkedText {
-            sendSegmentIfNeeded(for: text)
+            sendSegmentIfNeeded(for: pending)
         }
 
         isDictating = true
-        scheduleCommitEvaluation(for: text)
+        scheduleCommitEvaluation(for: pending)
         if hasMarkedText {
             status = serverName.isEmpty ? "正在语音输入..." : "正在语音输入，等待收敛 [\(serverName)]"
         }
+    }
+
+    /// 去掉上一次 commit 已经同步过的前缀，只留下还要发给电脑的新内容。
+    ///
+    /// iOS 听写不是普通的键盘输入：commit 之后我们把输入框清空，系统却会把
+    /// 这一整段听写（包括清空前的部分）再次写回来；有时还会把末尾改短一两字
+    /// （识别器回改）。直接当新文本 commit，电脑就会把已经上屏的字再敲一遍。
+    /// 所以续写时只同步公共前缀之后的部分；纯回改（没有新内容）则不重复发。
+    private func uncommittedText(of text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !lastCommittedText.isEmpty else { return trimmed }
+        let shared = trimmed.commonPrefix(with: lastCommittedText).count
+        return String(trimmed.dropFirst(shared))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 续写回来的文本没有新内容（相同，或只是被回改得更短）：不重发、不记历史，
+    /// 只把手机状态收尾成「已同步」。`lastCommittedText` 换成这一版最新的识别结果，
+    /// 后面再续写时只发它之后的部分。
+    private func finishContinuationWithoutSending(fullText: String) {
+        inputText = ""
+        lastDraftText = ""
+        lastSegmentText = ""
+        lastCommittedText = fullText
+        lastCommitUptime = ProcessInfo.processInfo.systemUptime
+        commitPolicy.reset()
+        isDictating = false
+        status = serverName.isEmpty ? "已同步" : "已同步到电脑 [\(serverName)]"
+        applyPendingSwitchIfReady()
     }
 
     /// 把输入法刚落定的这一版发给电脑，作为「增量上屏」。
@@ -530,17 +590,21 @@ final class TextSyncClient: NSObject, ObservableObject, NetServiceBrowserDelegat
     private func evaluateSettledText(_ text: String) {
         let settled = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !settled.isEmpty else { return }
-        guard settled == inputText.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        guard settled == uncommittedText(of: inputText) else { return }
         // 排了任务之后用户又接着说（输入法重新进了组字）：这一版不是定稿。
         // 收敛时还会有一次输入变化，那次会重新排。
         guard !isComposing else { return }
+        let fullText = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
 
         appendToHistory(settled)
         sendCommit(settled)
         inputText = ""
         lastDraftText = ""
         lastSegmentText = ""
-        commitPolicy.commit(text: settled, at: ProcessInfo.processInfo.systemUptime)
+        lastCommittedText = fullText
+        let committedAt = ProcessInfo.processInfo.systemUptime
+        lastCommitUptime = committedAt
+        commitPolicy.commit(text: settled, at: committedAt)
         // 学到的倍数跟着提交一起落盘：下次启动接着用，不必从头学一遍。
         UserDefaults.standard.set(commitPolicy.multiplier, forKey: "commitPolicyMultiplier")
         isDictating = false
@@ -742,6 +806,8 @@ final class TextSyncClient: NSObject, ObservableObject, NetServiceBrowserDelegat
         receiveBuffer.removeAll(keepingCapacity: false)
         lastDraftText = ""
         lastSegmentText = ""
+        lastCommittedText = ""
+        lastCommitUptime = 0
         commitPolicy.reset()
         isDictating = false
         isConnected = false
@@ -787,7 +853,6 @@ final class TextSyncClient: NSObject, ObservableObject, NetServiceBrowserDelegat
 
 private struct TextInputTextView: UIViewRepresentable {
     var text: String
-    @Binding var measuredHeight: CGFloat
     @Binding var isFocused: Bool
     var isEnabled: Bool
     var onInputChange: (String, Bool) -> Void
@@ -819,7 +884,15 @@ private struct TextInputTextView: UIViewRepresentable {
                 self.isFocused = false
             }
         }
-        context.coordinator.updateHeight(for: uiView)
+    }
+
+    /// SwiftUI 会拿这个尺寸排布局。UITextView 的默认「理想尺寸」是不换行的单行宽度，
+    /// 长文本会把整张预览卡横向撑出屏幕；必须按 SwiftUI 给的可用宽度重新量高度，
+    /// 才能让它在这个宽度里自动换行、卡片跟着长高。
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        let height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: width, height: max(height, 40))
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -827,24 +900,7 @@ private struct TextInputTextView: UIViewRepresentable {
         init(_ parent: TextInputTextView) { self.parent = parent }
         func textViewDidChange(_ textView: UITextView) {
             let hasMarkedText = textView.markedTextRange != nil
-            updateHeight(for: textView)
             parent.onInputChange(textView.text, hasMarkedText)
-        }
-        func updateHeight(for textView: UITextView) {
-            let screenWidth: CGFloat
-            if let windowScene = textView.window?.windowScene {
-                screenWidth = windowScene.screen.bounds.width
-            } else if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                screenWidth = windowScene.screen.bounds.width
-            } else {
-                screenWidth = 390
-            }
-            let fittingSize = CGSize(width: textView.bounds.width > 0 ? textView.bounds.width : screenWidth - 40, height: .greatestFiniteMagnitude)
-            let height = textView.sizeThatFits(fittingSize).height
-            let clampedHeight = min(max(height, 40), 160)
-            if parent.measuredHeight != clampedHeight {
-                DispatchQueue.main.async { self.parent.measuredHeight = clampedHeight }
-            }
         }
     }
 }
@@ -870,7 +926,6 @@ private extension TextSyncClient {
 
 struct ContentView: View {
     @StateObject private var client = TextSyncClient()
-    @State private var inputHeight: CGFloat = 40
     @State private var showSettings = false
     @State private var showComputers = false
     @State private var shouldFocusInput = false
@@ -1124,7 +1179,6 @@ struct ContentView: View {
             ZStack(alignment: .topLeading) {
                 TextInputTextView(
                     text: client.inputText,
-                    measuredHeight: $inputHeight,
                     isFocused: $shouldFocusInput,
                     isEnabled: client.acceptsInput,
                     onInputChange: { text, hasMarkedText in
@@ -1139,7 +1193,7 @@ struct ContentView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(minHeight: max(inputHeight, 112), alignment: .topLeading)
+            .frame(minHeight: 112, alignment: .topLeading)
         }
         .padding(18)
         // 内容层用材质，不用玻璃（Liquid Glass 规范：玻璃只给浮在内容上的控件层，
