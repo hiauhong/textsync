@@ -144,13 +144,6 @@ namespace TextSync.Host
                 return EditableTarget.Unknown;
             }
 
-            var controlType = current.ControlType;
-            if (controlType != ControlType.Edit && controlType != ControlType.Document)
-            {
-                reason = $"焦点不是可编辑控件（ControlType={controlType.ProgrammaticName}）";
-                return EditableTarget.NotEditable;
-            }
-
             if (!current.IsEnabled)
             {
                 reason = "焦点控件已被禁用";
@@ -158,33 +151,59 @@ namespace TextSync.Host
             }
 
             // IsReadOnly 挂在 ValuePattern 上，不是元素本身的属性
-            if (IsValueReadOnly(focused))
+            var hasValuePattern = TryGetValuePattern(focused, out var isValueReadOnly);
+            if (hasValuePattern && isValueReadOnly)
             {
                 reason = "焦点控件是只读的";
                 return EditableTarget.NotEditable;
             }
 
-            target = focused;
-            reason = string.Empty;
-            return EditableTarget.Editable;
+            // ControlType 描述的是控件语义，并不保证“能否接收键盘文本”。
+            // 豆包等 Chromium/CEF 输入区的焦点会报成 Group（中文“组”），
+            // 网页 contenteditable、画布编辑器也可能报成 Custom/Pane。
+            // 把这类“语义不标准”的控件当成不可编辑，会在 SendInput 之前就误拒。
+            // 有可写 ValuePattern 时，即使类型是 Group/Custom，也可确认它可编辑；
+            // 没有肯定证据时返回 Unknown，让注入逻辑按既有策略直接发送尝试。
+            var controlType = current.ControlType;
+            if (IsDefinitelyNonTextControl(controlType))
+            {
+                reason = $"焦点不是文本输入控件（ControlType={controlType.ProgrammaticName}）";
+                return EditableTarget.NotEditable;
+            }
+
+            if (controlType == ControlType.Edit
+                || controlType == ControlType.Document
+                || hasValuePattern)
+            {
+                target = focused;
+                reason = string.Empty;
+                return EditableTarget.Editable;
+            }
+
+            target = null;
+            reason = $"UIA 未提供可编辑语义（ControlType={controlType.ProgrammaticName}）";
+            return EditableTarget.Unknown;
         }
 
         /// <summary>
-        /// 只读判断只能从 ValuePattern 拿；不支持 ValuePattern 的控件（例如 Document）
-        /// 无法判定，一律按可写处理。
+        /// 读取 ValuePattern 及其只读状态。拿不到时返回 false：
+        /// 不支持 ValuePattern 的控件（例如 Document）由 ControlType 分支继续判断，
+        /// 无法读取也不等于只读。
         /// </summary>
-        private static bool IsValueReadOnly(AutomationElement element)
+        private static bool TryGetValuePattern(AutomationElement element, out bool isReadOnly)
         {
+            isReadOnly = false;
             try
             {
                 if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern))
                 {
-                    return ((ValuePattern)pattern).Current.IsReadOnly;
+                    isReadOnly = ((ValuePattern)pattern).Current.IsReadOnly;
+                    return true;
                 }
             }
             catch (ElementNotAvailableException)
             {
-                // 判定不了就按可写处理
+                // 判定不了，交给调用方按“未知”处理
             }
             catch (COMException)
             {
@@ -196,6 +215,25 @@ namespace TextSync.Host
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 仅列出可以确定不会接收文本输入的标准控件类型。
+        /// Group、Custom、Pane、ComboBox 等可能承载自定义编辑区，不能仅凭类型拒绝。
+        /// </summary>
+        private static bool IsDefinitelyNonTextControl(ControlType controlType)
+        {
+            return controlType == ControlType.Button
+                || controlType == ControlType.CheckBox
+                || controlType == ControlType.RadioButton
+                || controlType == ControlType.MenuItem
+                || controlType == ControlType.ListItem
+                || controlType == ControlType.TreeItem
+                || controlType == ControlType.TabItem
+                || controlType == ControlType.Hyperlink
+                || controlType == ControlType.Slider
+                || controlType == ControlType.ScrollBar
+                || controlType == ControlType.Thumb;
         }
 
         /// <summary>
